@@ -18,8 +18,7 @@ sys.path.append(os.path.join(PASTA_RAIZ, "src"))
 from config import CONFIG_USINA
 from interpretador import LeitorSeries
 from simulador import HDSS
-from utilidades import garantir_diretorio, salvar_dataframe_csv_ptbr
-
+from utilidades import garantir_diretorio, salvar_dataframe_csv_ptbr, construir_vetor_meta_producao_mw
 
 def rodar_pipeline(caminhoCsvEntrada: str) -> None:
     # Determinar nome da simulação e metodologia (MFB, MOF ou MJD)
@@ -44,7 +43,8 @@ def rodar_pipeline(caminhoCsvEntrada: str) -> None:
     # 2. Execução do Motor HDSS
     hdss = HDSS(CONFIG_USINA)
     volInicial = float(CONFIG_USINA["volume"]["volume_inicial_hm3"])
-    hdss.executar_simulacao(matrizVazoes, volInicial)
+    vetorMetaProducaoMW = construir_vetor_meta_producao_mw(metadados["dias"], CONFIG_USINA["despacho"])
+    hdss.executar_simulacao(matrizVazoes, volInicial, vetorMetaProducaoMW)
     resultados = hdss.obter_resultados()
 
     # 3. Formatação das 3 matrizes de séries diárias

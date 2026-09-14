@@ -5,7 +5,6 @@
 import numpy as np
 import pandas as pd
 
-
 class ResumoMetricas:
     #Calculador de indicadores estatísticos para as séries simuladas
 
@@ -21,11 +20,17 @@ class ResumoMetricas:
         matrizDeficit = self.resultados["deficit"]         # hm³
         matrizCotas = self.resultados["cotas"]             # m
         matrizQTurb = self.resultados["q_turbinada"]       # m³/s
+        matrizVariacaoVolume = self.resultados.get("variacao_volume")  # hm³/dia
+        matrizVariacaoCota = self.resultados.get("variacao_cota")      # m/dia
 
         numDias, numSeries = matrizProducao.shape
-        qTurbMax = float(self.config["vazoes"]["q_turb_max_m3s"])
+        producaoParams = self.config.get("producao", {})
+        numTurbinasOperando = int(producaoParams.get("num_turbinas_operando", producaoParams.get("num_turbinas", 4)))
+        engolimentoEfetivo = float(producaoParams.get("engolimento_efetivo_m3s", 0.0))
+        qTurbMax = (numTurbinasOperando * engolimentoEfetivo) if engolimentoEfetivo > 0 else float(self.config["vazoes"]["q_turb_max_m3s"])
         volMax = float(self.config["volume"]["vol_max_hm3"])
         volMin = float(self.config["volume"]["vol_min_hm3"])
+        metaProducaoMw = float(self.config.get("despacho", {}).get("meta_producao_mw", 0.0))
 
         anosUnicos = np.unique(self.anosSimulados)
         numAnos = len(anosUnicos)
@@ -59,13 +64,33 @@ class ResumoMetricas:
         # Dias operando em capacidade máxima de turbinamento
         diasQTurbMax = np.sum(matrizQTurb >= (qTurbMax - 0.01), axis=0)
 
+        # Indicadores de aderência à meta de produção
+        toleranciaMw = 0.5
+        diasMetaAtingida = np.sum(matrizProducao >= (metaProducaoMw - toleranciaMw), axis=0)
+        aderenciaMetaPct = (diasMetaAtingida / numDias) * 100.0
+        deficitEnergiaDiario = np.maximum(0.0, metaProducaoMw - matrizProducao)
+        deficitEnergiaMedioMw = np.mean(deficitEnergiaDiario, axis=0)
+
+        # Indicadores de variação do reservatório
+        if matrizVariacaoVolume is not None:
+            variacaoVolumeMediaHm3 = np.mean(matrizVariacaoVolume, axis=0)
+            maiorSubidaVolumeHm3 = np.max(matrizVariacaoVolume, axis=0)
+            maiorQuedaVolumeHm3 = np.min(matrizVariacaoVolume, axis=0)
+        if matrizVariacaoCota is not None:
+            maiorSubidaCotaM = np.max(matrizVariacaoCota, axis=0)
+            maiorQuedaCotaM = np.min(matrizVariacaoCota, axis=0)
+        
         # Montagem do DataFrame final (500 linhas)
         linhasResumo = []
         for i in range(numSeries):
-            linhasResumo.append({
+            linha = {
                 "serie": f"serie_{i+1:04d}",
                 "energia_media_mw": round(prodMediaAnualPorSerie[i], 4),
                 "energia_minima_anual_mw": round(prodMinimaAnualPorSerie[i], 4),
+                "meta_producao_mw": round(metaProducaoMw, 4),
+                "dias_meta_atingida": int(diasMetaAtingida[i]),
+                "aderencia_meta_pct": round(aderenciaMetaPct[i], 4),
+                "deficit_energia_medio_mw": round(deficitEnergiaMedioMw[i], 4),
                 "dias_com_vertimento": int(diasVertimento[i]),
                 "vol_total_vertido_hm3": round(volTotalVertidoHm3[i], 4),
                 "dias_violacao_vol_min": int(diasViolacaoVolMin[i]),
@@ -74,6 +99,14 @@ class ResumoMetricas:
                 "cota_media_m": round(cotaMedia[i], 4),
                 "ear_minima_pct": round(earMinimaPercentual[i], 4),
                 "dias_teto_turbinamento": int(diasQTurbMax[i]),
-            })
+            }
+            if matrizVariacaoVolume is not None:
+                linha["variacao_volume_media_hm3_dia"] = round(variacaoVolumeMediaHm3[i], 4)
+                linha["maior_subida_volume_hm3"] = round(maiorSubidaVolumeHm3[i], 4)
+                linha["maior_queda_volume_hm3"] = round(maiorQuedaVolumeHm3[i], 4)
+            if matrizVariacaoCota is not None:
+                linha["maior_subida_cota_m"] = round(maiorSubidaCotaM[i], 4)
+                linha["maior_queda_cota_m"] = round(maiorQuedaCotaM[i], 4)
+            linhasResumo.append(linha)
 
         return pd.DataFrame(linhasResumo)
