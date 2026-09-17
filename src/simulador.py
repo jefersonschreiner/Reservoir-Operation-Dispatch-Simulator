@@ -46,8 +46,6 @@ class HDSS:
         self.valorPerdas = float(producaoParams["valor_perdas"])
         self.tipoPerdas = int(producaoParams["tipo_perdas"])
         self.tipoTurbina = str(producaoParams["tipo_turbina"])
-        # Eficiência da turbina: 0.85 (Francis) / 0.90 (outros tipos)
-        self.eficienciaTurbina = 0.85 if self.tipoTurbina == "Francis" else 0.90
         self.numTurbinasOperando = int(producaoParams.get("num_turbinas_operando", producaoParams.get("num_turbinas", 4)))
         self.engolimentoEfetivoM3s = float(producaoParams.get("engolimento_efetivo_m3s", 0.0))
         if self.engolimentoEfetivoM3s > 0:
@@ -123,7 +121,7 @@ class HDSS:
 
             # 2. Vazão necessária para bater a meta de produção, dada a queda
             # líquida corrigida do dia (inverso da equação de potência)
-            denominador = self.prodEsp * quedaLiquidaM * self.eficienciaTurbina
+            denominador = self.prodEsp * quedaLiquidaM
             metaProducaoMwDia = vetorMetaProducaoMw[t]
             qNecessariaM3s = np.divide(
                 metaProducaoMwDia, denominador,
@@ -169,7 +167,7 @@ class HDSS:
 
             # 11. Geração de energia (MW) com a cota corrigida no início do
             # dia e a vazão efetivamente turbinada
-            producaoMw = self.prodEsp * qTurbinada * quedaLiquidaM * self.eficienciaTurbina
+            producaoMw = self.prodEsp * qTurbinada * quedaLiquidaM
 
             # Persistência do estado no dia t
             self.matrizVolumes[t, :] = volFinal
