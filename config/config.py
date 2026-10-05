@@ -46,21 +46,28 @@ CONFIG_USINA = {
     },
 
     "despacho": {
-        "modo_meta": "mensal", # global ou mensal 
+        "modo_meta": "diaria", # global ou mensal ou diaria
         "meta_producao_mw": 716,  # Meta diária de geração (MW) - Global
+        "arquivo_meta_diaria": "config/meta_diaria.csv", # Meta diária de geração (MW) - Arquivo CSV
         "meta_producao_mensal_mw": {
-            1: 690, # Janeiro
-            2: 586, # Fevereiro
-            3: 438, # Março
-            4: 337, # Abril
-            5: 405, # Maio
-            6: 569, # Junho
-            7: 702, # Julho
-            8: 659, # Agosto
-            9: 646, # Setembro
-            10: 735, # Outubro
-            11: 737, # Novembro
-            12: 761, # Dezembro
+            1: 816, # Janeiro
+            2: 693, # Fevereiro
+            3: 518, # Março
+            4: 398, # Abril
+            5: 479, # Maio
+            6: 673, # Junho
+            7: 830, # Julho
+            8: 779, # Agosto
+            9: 764, # Setembro
+            10: 869, # Outubro
+            11: 872, # Novembro
+            12: 900, # Dezembro
         }
     },
+
+    "transferencia": {
+        "area_usina_km2": 30100.0,    # área de drenagem da usina
+        "area_estacao_km2": 24200.0,  # área de drenagem da estação
+    }
+
 }

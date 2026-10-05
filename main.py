@@ -18,7 +18,9 @@ sys.path.append(os.path.join(PASTA_RAIZ, "src"))
 from config import CONFIG_USINA
 from interpretador import LeitorSeries
 from simulador import HDSS
-from utilidades import garantir_diretorio, salvar_dataframe_csv_ptbr, construir_vetor_meta_producao_mw
+from resumo import ResumoMetricas 
+from utilidades import (garantir_diretorio, salvar_dataframe_csv_ptbr, 
+                        construir_vetor_meta_producao_mw, calcular_coeficiente_transferencia)
 
 def rodar_pipeline(caminhoCsvEntrada: str) -> None:
     # Determinar nome da simulação e metodologia (MFB, MOF ou MJD)
@@ -37,15 +39,27 @@ def rodar_pipeline(caminhoCsvEntrada: str) -> None:
     leitor = LeitorSeries(caminhoCsvEntrada)
     leitor.carregar_dados()
     matrizVazoes = leitor.obter_matriz_vazoes()
+
+    # Transferência estação -> usina (razão de áreas de drenagem)
+    coefTransf = calcular_coeficiente_transferencia(CONFIG_USINA["transferencia"])
+    matrizVazoes = matrizVazoes * coefTransf
+
     metadados = leitor.obter_metadados_temporais()
     nomesSeries = leitor.nomesSeries
 
     # 2. Execução do Motor HDSS
     hdss = HDSS(CONFIG_USINA)
     volInicial = float(CONFIG_USINA["volume"]["volume_inicial_hm3"])
-    vetorMetaProducaoMW = construir_vetor_meta_producao_mw(metadados["dias"], CONFIG_USINA["despacho"])
+    vetorMetaProducaoMW = construir_vetor_meta_producao_mw(
+                metadados["dias"], CONFIG_USINA["despacho"],
+                anosSimulados=metadados["anos"], pastaRaiz=PASTA_RAIZ)
     hdss.executar_simulacao(matrizVazoes, volInicial, vetorMetaProducaoMW)
     resultados = hdss.obter_resultados()
+
+    # 2.1 Resumo de métricas, comparando sempre com a meta do dia   <-- novo
+    dfResumo = ResumoMetricas(
+        resultados, metadados["anos"], CONFIG_USINA,
+        vetorMetaMw=vetorMetaProducaoMW).calcular_resumo()
 
     # 3. Formatação das 3 matrizes de séries diárias
     colunasControle = {
@@ -69,6 +83,7 @@ def rodar_pipeline(caminhoCsvEntrada: str) -> None:
     salvar_dataframe_csv_ptbr(dfProducao, os.path.join(pastaResultado, f"{nomeBase}_producao.csv"))
     salvar_dataframe_csv_ptbr(dfVertimento, os.path.join(pastaResultado, f"{nomeBase}_vertimento.csv"))
     salvar_dataframe_csv_ptbr(dfVolumes, os.path.join(pastaResultado, f"{nomeBase}_volumes.csv"))
+    salvar_dataframe_csv_ptbr(dfResumo, os.path.join(pastaResultado, f"{nomeBase}_resumo.csv"))
 
     tempoDecorrido = time.time() - timeInicio
     print(f"    Simulação concluída com sucesso! Resultados salvos em: {pastaResultado}")

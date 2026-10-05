@@ -8,10 +8,11 @@ import pandas as pd
 class ResumoMetricas:
     #Calculador de indicadores estatísticos para as séries simuladas
 
-    def __init__(self, resultadosHDSS: dict[str, np.ndarray], anosSimulados: np.ndarray, configUsina: dict) -> None:
+    def __init__(self, resultadosHDSS, anosSimulados, configUsina, vetorMetaMw: np.ndarray | None = None) -> None:
         self.resultados = resultadosHDSS
         self.anosSimulados = anosSimulados
         self.config = configUsina
+        self.vetorMetaMw = vetorMetaMw
 
     def calcular_resumo(self) -> pd.DataFrame:
         matrizProducao = self.resultados["producao"]       # MW
@@ -30,7 +31,15 @@ class ResumoMetricas:
         qTurbMax = (numTurbinasOperando * engolimentoEfetivo) if engolimentoEfetivo > 0 else float(self.config["vazoes"]["q_turb_max_m3s"])
         volMax = float(self.config["volume"]["vol_max_hm3"])
         volMin = float(self.config["volume"]["vol_min_hm3"])
-        metaProducaoMw = float(self.config.get("despacho", {}).get("meta_producao_mw", 0.0))
+        if self.vetorMetaMw is not None:
+            vetorMeta = np.asarray(self.vetorMetaMw, dtype=float)
+            if vetorMeta.shape[0] != numDias:
+                raise ValueError("[ERRO RESUMO] 'vetorMetaMw' não tem o mesmo número de dias da simulação.")
+        else:
+            metaGlobal = float(self.config.get("despacho", {}).get("meta_producao_mw", 0.0))
+            vetorMeta = np.full(numDias, metaGlobal)
+        metaMatriz = vetorMeta[:, np.newaxis]
+        metaMediaMw = float(np.mean(vetorMeta))
 
         anosUnicos = np.unique(self.anosSimulados)
         numAnos = len(anosUnicos)
@@ -66,9 +75,9 @@ class ResumoMetricas:
 
         # Indicadores de aderência à meta de produção
         toleranciaMw = 0.5
-        diasMetaAtingida = np.sum(matrizProducao >= (metaProducaoMw - toleranciaMw), axis=0)
+        diasMetaAtingida = np.sum(matrizProducao >= (metaMatriz - toleranciaMw), axis=0)
         aderenciaMetaPct = (diasMetaAtingida / numDias) * 100.0
-        deficitEnergiaDiario = np.maximum(0.0, metaProducaoMw - matrizProducao)
+        deficitEnergiaDiario = np.maximum(0.0, metaMatriz - matrizProducao)
         deficitEnergiaMedioMw = np.mean(deficitEnergiaDiario, axis=0)
 
         # Indicadores de variação do reservatório
@@ -87,7 +96,7 @@ class ResumoMetricas:
                 "serie": f"serie_{i+1:04d}",
                 "energia_media_mw": round(prodMediaAnualPorSerie[i], 4),
                 "energia_minima_anual_mw": round(prodMinimaAnualPorSerie[i], 4),
-                "meta_producao_mw": round(metaProducaoMw, 4),
+                "meta_producao_media_mw": round(metaMediaMw, 4),
                 "dias_meta_atingida": int(diasMetaAtingida[i]),
                 "aderencia_meta_pct": round(aderenciaMetaPct[i], 4),
                 "deficit_energia_medio_mw": round(deficitEnergiaMedioMw[i], 4),
